@@ -1,0 +1,1 @@
+zip -q docs/RecallOS.zip README.md LICENSE CONTRIBUTING.md .gitignore work/app work/build.py work/package*.json work/*.cjs docs/index.html docs/ai/search.js docs/ai/*LICENSE* setup-ai.sh checksums.txt package.sh .github/ISSUE_TEMPLATE/*.md .github/pull_request_template.md docs/.nojekyll
