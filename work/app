@@ -25,7 +25,7 @@ let data=JSON.parse(localStorage.recallOS||'null')||[
 ['Design review','Meeting notes from the dashboard review. Simplify navigation and test the new onboarding.',0,3200],
 ['Creative rituals','Try ten minutes of free writing before opening email each morning.',2,4600]
 ].map(([t,b,c,m],i)=>({t,b,c,time:now-m*60000,f:i===1,demo:true}))
-let mode=0,current=-1,query=''
+let mode=0,current=-1,query='',dirty=false
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;'),persist=()=>localStorage.recallOS=JSON.stringify(data)
 for(let i=0;i<12;i++)logo.innerHTML+='<rect x="15" y="1" width="6" height="12" rx="3" fill="currentColor" transform="rotate('+i*30+' 18 18)"/>'
 category.innerHTML=cats.map(x=>'<option>'+x+'</option>').join('')
@@ -67,22 +67,28 @@ upload.onchange=async()=>{
  }catch{alert('Could not import. Check the RecallOS JSON file and available browser storage.')}
  upload.value=''
 }
-function go(i){serial++;scores=[];statusAI();mode=i;query=q.value='';side.classList.remove('open');render();scrollTo(0,0)}
-function searchFor(s){query=q.value=s.trim();mode=0;scores=[];statusAI();render();semantic()}
+function go(i){serial++;scores=[];statusAI();mode=i;query=q.value='';dirty=false;side.classList.remove('open');render();scrollTo(0,0)}
+function searchFor(s){query=q.value=s.trim();dirty=false;mode=0;scores=[];statusAI();render();semantic()}
 ask.onsubmit=e=>{e.preventDefault();searchFor(q.value)}
-q.oninput=()=>{if(!q.value)searchFor('')}
+q.oninput=()=>{
+ const next=q.value.trim()
+ if(!next){searchFor('');return}
+ if(next===query){if(dirty){dirty=false;render()}return}
+ if(!dirty){dirty=true;serial++;statusAI()}
+ render()
+}
 onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();go(0);q.focus()}if(e.key==='Escape')side.classList.remove('open')}
 function words(s){return s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(x=>!('what when where did do we the a my about is was for i in are to of on me show you'.split(' ').includes(x))).map(x=>x.replace(/s$/,''))||[]}
 function age(t){let m=Math.floor((Date.now()-t)/60000);return m<1?'Just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' hr ago':new Date(t).toLocaleDateString('en',{month:'short',day:'numeric'})}
 function render(){
-page.textContent=pages[mode];hero.hidden=!!mode;view.hidden=!!mode||!!query
+page.textContent=pages[mode];hero.hidden=!!mode;view.hidden=!!mode||!!query||dirty
 nav.innerHTML=groups.innerHTML=''
 pages.forEach((x,i)=>(i<3?nav:groups).innerHTML+='<button class="'+(mode===i?'active':'')+'" onclick="go('+i+')">'+(i<3?icons[['house','layers','star'][i]]:'<i style="background:'+colors[i-3]+'"></i>')+x+'</button>')
-heading.textContent=query?'Search results':mode?pages[mode]:'Recent memories'
+heading.textContent=dirty?'Press Enter to search':query?'Search results':mode?pages[mode]:'Recent memories'
 let keys=words(query),week=query.toLowerCase()==='this week',start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()-(start.getDay()+6)%7)
 let list=data.map((d,i)=>{let tokens=words(d.t+' '+d.b+' '+cats[d.c]);return {d,i,s:week?+(d.time>=start):(scores[i]>=0.29?scores[i]*3:0)+keys.reduce((n,k)=>n+tokens.filter(w=>w===k).length,0)}}).filter(({d,s})=>query?s:mode===2?d.f:mode<2||d.c===mode-3).sort((a,b)=>b.s-a.s||b.d.time-a.d.time)
-answer.innerHTML=query&&list.length&&!week?'<label>Best match · '+esc(list[0].d.t)+'</label><p>'+esc(list[0].d.b)+'</p>':''
-grid.innerHTML=list.slice(0,view.hidden?Infinity:6).map(({d,i})=>`<article tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')edit(${i})" onclick="edit(${i})"><div class=row>${icons[types[d.c]].replace('<svg','<svg style="color:'+colors[d.c]+'"')}${age(d.time)}<button aria-label="Toggle favorite" style="color:${d.f?'#ffac55':''}" onclick="event.stopPropagation();data[${i}].f=!data[${i}].f;persist();render()">${icons.star.replace('fill="none"',d.f?'fill="currentColor"':'fill="none"')}</button></div><h3>${esc(d.t)}</h3><p>${esc(d.b)}</p><label><i style="background:${colors[d.c]}"></i> ${cats[d.c]}</label></article>`).join('')||'<p>No memories found.</p>'
+answer.innerHTML=!dirty&&query&&list.length&&!week?'<label>Best match · '+esc(list[0].d.t)+'</label><p>'+esc(list[0].d.b)+'</p>':''
+grid.innerHTML=dirty?'<p>Press Enter to search.</p>':list.slice(0,view.hidden?Infinity:6).map(({d,i})=>`<article tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')edit(${i})" onclick="edit(${i})"><div class=row>${icons[types[d.c]].replace('<svg','<svg style="color:'+colors[d.c]+'"')}${age(d.time)}<button aria-label="Toggle favorite" style="color:${d.f?'#ffac55':''}" onclick="event.stopPropagation();data[${i}].f=!data[${i}].f;persist();render()">${icons.star.replace('fill="none"',d.f?'fill="currentColor"':'fill="none"')}</button></div><h3>${esc(d.t)}</h3><p>${esc(d.b)}</p><label><i style="background:${colors[d.c]}"></i> ${cats[d.c]}</label></article>`).join('')||'<p>No memories found.</p>'
 }
 function edit(i=-1){current=i;let d=data[i];side.classList.remove('open');title.textContent=d?'Edit memory':'New memory';nameBox.value=d?.t||'';bodyBox.value=d?.b||'';category.selectedIndex=d?.c??Math.max(0,mode-3);removeBtn.hidden=!d;editor.showModal();nameBox.focus()}
 function save(){let t=nameBox.value.trim(),b=bodyBox.value.trim();if(!t&&!b)return nameBox.focus();let d={t:t||b.slice(0,50),b,c:category.selectedIndex,time:Date.now(),f:data[current]?.f||false};if(current<0)data.unshift(d);else data[current]=d;persist();editor.close();stopAI();go(0)}
