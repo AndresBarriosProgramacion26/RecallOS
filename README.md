@@ -24,7 +24,7 @@ The first AI search downloads about 34 MB. A web worker runs [MiniLM](https://hu
 
 Notes and queries stay on your device. The browser stores notes unencrypted in localStorage. Clearing site data removes them. Use **Export memories** before switching browsers or domains, then **Import memories** on the new site. Keep JSON backups private.
 
-> **Known issue** · Edit in one tab at a time. [Saving in another tab can overwrite changes](https://github.com/Wareeday/RecallOS/issues/1).
+Notes saved in another tab are merged on save, so a stale tab keeps additions and deletions from other tabs instead of overwriting them. When two tabs edit the same field of one note, the other version is kept as a separate copy.
 
 ## Make your first contribution
 
