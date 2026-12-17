@@ -106,7 +106,7 @@ upload.onchange=async()=>{
 function closeSide(){if(!side.classList.contains('open'))return;side.classList.remove('open');menu.setAttribute('aria-expanded','false');menu.focus()}
 function setSide(open){side.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open))}
 function toggleSide(){setSide(!side.classList.contains('open'))}
-function go(i){serial++;scores=[];statusAI();mode=i;query=q.value='';closeSide();dirty=false;setSide();render();scrollTo(0,0)}
+function go(i){serial++;scores=[];statusAI();mode=i;query=q.value='';closeSide();dirty=false;render();scrollTo(0,0)}
 function searchFor(s){query=q.value=s.trim();dirty=false;mode=0;scores=[];statusAI();render();semantic()}
 ask.onsubmit=e=>{e.preventDefault();searchFor(q.value)}
 q.oninput=()=>{
