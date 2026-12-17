@@ -14,7 +14,7 @@ assert.match(await p.locator('article h3').first().innerText(),/Japan/)
 await p.click('#aiBtn');assert.equal(await p.locator('article').count(),0)
 const note={t:'Vacation',b:'A new trip',c:2,time:Date.now()}
 await p.setInputFiles('#upload',{name:'notes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([note,note]))})
-await p.waitForFunction(()=>document.querySelectorAll('article')[0].textContent.includes('Vacation'))
+await p.waitForFunction(()=>document.querySelectorAll('article')[0]?.textContent.includes('Vacation'))
 await p.reload();assert.equal(await p.evaluate(()=>data.length),7)
 }finally{await browser.close()}
 })()
