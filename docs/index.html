@@ -283,9 +283,45 @@ let data=JSON.parse(localStorage.recallOS||'null')||[
 ['Understanding vector search','Embeddings map related concepts close together in a multidimensional space.',3,1450],
 ['Design review','Meeting notes from the dashboard review. Simplify navigation and test the new onboarding.',0,3200],
 ['Creative rituals','Try ten minutes of free writing before opening email each morning.',2,4600]
-].map(([t,b,c,m],i)=>({t,b,c,time:now-m*60000,f:i===1,demo:true}))
-let mode=0,current=-1,query='',dirty=false
-const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;'),persist=()=>localStorage.recallOS=JSON.stringify(data)
+].map(([t,b,c,m],i)=>({id:'demo'+i,t,b,c,time:now-m*60000,f:i===1,demo:true}))
+let mode=0,current=-1,query='',dirty=false,known=localStorage.recallOS||''
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;'),uid=()=>Math.random().toString(36).slice(2,10)
+const hash=s=>{let h=5381;for(const c of s)h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)}
+const idOf=d=>d.id||(d.id='m'+d.time.toString(36)+'-'+hash(d.t+d.b))
+const parse=s=>{try{const v=JSON.parse(s||'null');return Array.isArray(v)?v.filter(d=>d&&typeof d.t==='string'&&typeof d.b==='string'):[]}catch{return[]}}
+const read=()=>parse(localStorage.recallOS)
+const norm=list=>list.map(d=>({...d,id:idOf(d)}))
+// Three-way merge so a stale tab never overwrites notes it has not seen. Remote additions are kept,
+// remote deletions apply to notes this tab did not touch, and simultaneous edits of one note are
+// merged field by field; when both tabs changed the same field the other version is kept as a copy.
+function merge(local,remote,start){
+ const before=new Map(start.map(d=>[d.id,d])),live=new Map(remote.map(d=>[d.id,d])),mine=new Map(local.map(d=>[d.id,d]))
+ const next=local.slice(),copies=[]
+ for(const d of remote)if(!before.has(d.id)&&!mine.has(d.id))next.unshift({...d})
+ for(const d of start){const node=mine.get(d.id);if(!node||live.has(d.id)||JSON.stringify(node)!==JSON.stringify(d))continue;const at=next.findIndex(x=>x.id===d.id);if(at>=0)next.splice(at,1)}
+ const out=next.map(d=>{
+  const base=before.get(d.id),other=live.get(d.id)
+  if(!base||!other)return d
+  if(JSON.stringify(d)===JSON.stringify(base))return {...other}
+  if(JSON.stringify(other)===JSON.stringify(base)||JSON.stringify(other)===JSON.stringify(d))return d
+  const merged={...other};let clash=false
+  for(const k of ['t','b','c','f'])if(JSON.stringify(d[k])!==JSON.stringify(base[k])){if(JSON.stringify(other[k])!==JSON.stringify(base[k])&&JSON.stringify(other[k])!==JSON.stringify(d[k]))clash=true;merged[k]=d[k]}
+  if(clash){copies.push({...other,id:uid(),t:other.t+' (from another tab)',time:Date.now()});return {...d}}
+  merged.time=Math.max(d.time,other.time);return merged
+ })
+ return {next:[...copies,...out],conflicts:copies.length}
+}
+function persist(){
+ try{
+  const merged=merge(norm(data),norm(read()),norm(parse(known)))
+  localStorage.recallOS=JSON.stringify(merged.next);data=norm(merged.next);known=localStorage.recallOS;return true
+ }catch{alert('Could not save memory. Browser storage is unavailable or full.');return false}
+}
+addEventListener('storage',e=>{
+ if(e.key!=='recallOS'||editor.open)return
+ known=e.newValue||''
+ data=norm(read());stopAI();if(query&&!dirty)searchFor(query);else render()
+})
 for(let i=0;i<12;i++)logo.innerHTML+='<rect x="15" y="1" width="6" height="12" rx="3" fill="currentColor" transform="rotate('+i*30+' 18 18)"/>'
 function predict(){
 let samples=['meeting notes client project team work deadline design business roadmap','idea build create app startup concept experiment','family home travel trip shopping friends personal holiday','study course learn research lesson reading book tutorial']
@@ -327,8 +363,8 @@ upload.onchange=async()=>{
  const seen=new Set(data.map(d=>JSON.stringify([d.t,d.b]))),added=[]
  for(const {t,b,c,time,f,demo} of arr){
  const k=JSON.stringify([t,b]);if(seen.has(k))continue
- seen.add(k);added.push({t,b,c,time,f:!!f,demo:!!demo})}
- const next=[...added,...data];localStorage.recallOS=JSON.stringify(next);data=next;stopAI();go(0);alert(added.length+' memories imported')
+ seen.add(k);added.push({id:uid(),t,b,c,time,f:!!f,demo:!!demo})}
+ data=[...added,...data];if(!persist())throw Error();stopAI();go(0);alert(added.length+' memories imported')
  }catch{alert('Could not import. Check the RecallOS JSON file and available browser storage.')}
  upload.value=''
 }
@@ -356,9 +392,9 @@ answer.innerHTML=!dirty&&query&&list.length&&!week?'<label>Best match · '+esc(l
 grid.innerHTML=dirty?'<p>Press Enter to search.</p>':list.slice(0,view.hidden?Infinity:6).map(({d,i})=>`<article tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')edit(${i})" onclick="edit(${i})"><div class=row>${icons[types[d.c]].replace('<svg','<svg style="color:'+colors[d.c]+'"')}${age(d.time)}<button aria-label="Toggle favorite" style="color:${d.f?'#ffac55':''}" onclick="event.stopPropagation();data[${i}].f=!data[${i}].f;persist();render()">${icons.star.replace('fill="none"',d.f?'fill="currentColor"':'fill="none"')}</button></div><h3>${esc(d.t)}</h3><p>${esc(d.b)}</p><label><i style="background:${colors[d.c]}"></i> ${cats[d.c]}</label></article>`).join('')||'<p>No memories found.</p>'
 }
 function edit(i=-1){current=i;let d=data[i];side.classList.remove('open');title.textContent=d?'Edit memory':'New memory';nameBox.value=d?.t||'';bodyBox.value=d?.b||'';category.selectedIndex=d?d.c+1:Math.max(0,mode-2);category.options[0].text="Auto";removeBtn.hidden=!d;editor.showModal();nameBox.focus()}
-function save(){let t=nameBox.value.trim(),b=bodyBox.value.trim();if(!t&&!b)return nameBox.focus();let d={t:t||b.slice(0,50),b,c:category.selectedIndex?category.selectedIndex-1:predict(),time:Date.now(),f:data[current]?.f||false};if(current<0)data.unshift(d);else data[current]=d;persist();editor.close();stopAI();go(0)}
-function erase(){if(confirm('Delete this memory?')){data.splice(current,1);persist();editor.close();stopAI();if(query)searchFor(query);else render()}}
-function clearDemo(){stopAI();data=data.filter(d=>!d.demo);persist();settings.close();go(0)}
+function save(){let t=nameBox.value.trim(),b=bodyBox.value.trim();if(!t&&!b)return nameBox.focus();let d={id:data[current]?.id||uid(),t:t||b.slice(0,50),b,c:category.selectedIndex?category.selectedIndex-1:predict(),time:Date.now(),f:data[current]?.f||false},before=data.slice();if(current<0)data.unshift(d);else data[current]=d;if(!persist()){data=before;return}editor.close();stopAI();go(0)}
+function erase(){if(confirm('Delete this memory?')){let before=data.slice();data.splice(current,1);if(!persist()){data=before;return}editor.close();stopAI();if(query)searchFor(query);else render()}}
+function clearDemo(){stopAI();let before=data;data=data.filter(d=>!d.demo);if(!persist()){data=before;return}settings.close();go(0)}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)]));a.download='RecallOS.json';a.click()}
 render()
 function draw(){
