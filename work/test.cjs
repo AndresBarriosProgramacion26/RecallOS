@@ -9,6 +9,27 @@ const open=async(p)=>{p.on('pageerror',console.log);p.setDefaultTimeout(2000);aw
   console.log(await p.innerText('#grid'));await p.fill('#q','reading');assert.equal((await p.innerText('#answer')).trim(),'');assert(!(await p.innerText('#grid')).includes('Paris'));await p.fill('#q','');assert.equal((await p.innerText('#heading')).trim(),'Recent memories');
   assert.equal(await p.locator('#sideClose').isVisible(),false);await p.setViewportSize({width:375,height:760});await p.click('#menu');assert.equal(await p.locator('#sideClose').isVisible(),true);await p.click('#sideClose');assert.equal(await p.evaluate(()=>document.activeElement.id),'menu');await p.click('#menu');await p.mouse.click(350,300);assert.equal(await p.evaluate(()=>side.classList.contains('open')),false);assert.equal(await p.evaluate(()=>document.activeElement.id),'menu');await p.click('#menu');await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>side.classList.contains('open')),false);assert.equal(await p.evaluate(()=>document.activeElement.id),'menu');await p.click('#menu');await p.click('#nav button:nth-child(2)');
   console.log(await p.locator('article').count(),await p.evaluate(()=>document.body.scrollWidth));
+  // Identical text can belong to different dated memories or collections.
+  for(const width of [1280,375]){
+   let imported=await b.newPage({viewport:{width,height:760}});await open(imported);
+   const original={t:'Weekly check-in',b:'Review the sample notes.',c:0,time:1700000000000};
+   const later={...original,time:1700000001000},differentCategory={...original,c:1};
+   const backup=[original,later,differentCategory,original];
+   async function importBackup(){
+    const message=imported.waitForEvent('dialog').then(async dialog=>{const text=dialog.message();await dialog.accept();return text});
+    await imported.setInputFiles('#upload',{name:'fictional-memories.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+    return message;
+   }
+   const firstSummary=await importBackup();
+   const importedKeys=()=>imported.evaluate((title)=>data.filter(d=>d.t===title).map(d=>[d.c,d.time]),original.t);
+   assert.deepStrictEqual(await importedKeys(),[[0,original.time],[0,later.time],[1,original.time]],'same text with a different date or category is not a duplicate');
+   assert.equal(firstSummary,'3 memories imported · 1 duplicate skipped');
+   assert.equal(await importBackup(),'0 memories imported · 4 duplicates skipped');
+   await imported.reload();
+   assert.deepStrictEqual(await importedKeys(),[[0,original.time],[0,later.time],[1,original.time]],'reimport skips exact duplicates and keeps all distinct notes');
+   await imported.close();
+  }
+
   // Two tabs share one profile. Keep B's editor open while A saves so B writes from a stale snapshot.
   let ctx=await b.newContext(),a=await ctx.newPage(),c=await ctx.newPage();
   await open(a);await open(c);

@@ -376,11 +376,15 @@ upload.onchange=async()=>{
  try{
  const arr=JSON.parse(await upload.files[0].text())
  if(!Array.isArray(arr)||!arr.every(d=>d&&typeof d.t==='string'&&typeof d.b==='string'&&Number.isInteger(d.c)&&cats[d.c]&&Number.isFinite(d.time)))throw Error()
- const seen=new Set(data.map(d=>JSON.stringify([d.t,d.b]))),added=[]
- for(const {t,b,c,time,f,demo} of arr){
- const k=JSON.stringify([t,b]);if(seen.has(k))continue
+ const importKey=({t,b,c,time})=>JSON.stringify([t,b,c,time])
+ const seen=new Set(data.map(importKey)),added=[]
+ for(const note of arr){
+ const k=importKey(note);if(seen.has(k))continue
+ const {t,b,c,time,f,demo}=note
  seen.add(k);added.push({id:uid(),t,b,c,time,f:!!f,demo:!!demo})}
- data=[...added,...data];if(!persist())throw Error();stopAI();go(0);alert(added.length+' memories imported')
+ data=[...added,...data];if(!persist())throw Error();stopAI();go(0)
+ const skipped=arr.length-added.length
+ alert(added.length+(added.length===1?' memory imported':' memories imported')+' · '+skipped+(skipped===1?' duplicate skipped':' duplicates skipped'))
  }catch{alert('Could not import. Check the RecallOS JSON file and available browser storage.')}
  upload.value=''
 }
