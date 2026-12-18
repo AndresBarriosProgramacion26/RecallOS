@@ -30,6 +30,43 @@ const open=async(p)=>{p.on('pageerror',console.log);p.setDefaultTimeout(2000);aw
    await imported.close();
   }
 
+  // Editing a fictional note must not change its age, identity, or sample status.
+  for(const width of [1280,375]){
+   const edited=await b.newPage({viewport:{width,height:760}});
+   const sample={id:'fixture-sample',t:'Sample meeting',b:'Bring the agenda.',c:0,time:1700000000000,f:true,demo:true,custom:'retained'};
+   const ordinary={id:'fixture-ordinary',t:'Fictional travel',b:'Draft a plan.',c:2,time:1700000001000,f:false};
+   await edited.addInitScript(notes=>{
+    if(!localStorage.getItem('recallOS'))localStorage.setItem('recallOS',JSON.stringify(notes));
+   },[sample,ordinary]);
+   await open(edited);
+   await edited.locator('article',{hasText:sample.t}).focus();
+   await edited.keyboard.press('Enter');
+   await edited.fill('#nameBox','Sample meeting revised');
+   await edited.fill('#bodyBox','Bring the revised agenda.');
+   await edited.selectOption('#category',{index:2});
+   await edited.click('#editor .primary');
+   const notes=()=>edited.evaluate(()=>JSON.parse(localStorage.getItem('recallOS')));
+   const revised={...sample,t:'Sample meeting revised',b:'Bring the revised agenda.',c:1};
+   assert.deepStrictEqual((await notes()).find(d=>d.id===sample.id),revised);
+   await edited.reload();
+   assert.deepStrictEqual((await notes()).find(d=>d.id===sample.id),revised);
+   if(width<800)await edited.click('#menu');
+   await edited.getByRole('button',{name:'Settings'}).click();
+   await edited.getByRole('button',{name:'Remove sample memories'}).click();
+   assert.deepStrictEqual(await notes(),[ordinary],'the edited sample remains removable');
+   if(width<800 && !(await edited.evaluate(()=>side.classList.contains('open'))))await edited.click('#menu');
+   await edited.click('aside .primary');
+   await edited.fill('#nameBox','New fictional memory');
+   const started=await edited.evaluate(()=>Date.now());
+   await edited.click('#editor .primary');
+   const now=await edited.evaluate(()=>Date.now());
+   const created=(await notes()).find(d=>d.t==='New fictional memory');
+   assert(created&&created.time>=started&&created.time<=now,'new notes still receive their creation time');
+   assert.strictEqual(created.f,false);
+   assert.ok(!created.demo);
+   await edited.close();
+  }
+
   // Two tabs share one profile. Keep B's editor open while A saves so B writes from a stale snapshot.
   let ctx=await b.newContext(),a=await ctx.newPage(),c=await ctx.newPage();
   await open(a);await open(c);
